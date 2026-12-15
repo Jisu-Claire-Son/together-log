@@ -17,13 +17,13 @@ const toForm = (r: Rec): Form => ({
   med: r.med_name ?? '', memo: r.memo ?? ''
 });
 
-export function EditSheet({ rec: initial, onClose, onDeleted }: { rec: Rec; onClose: () => void; onDeleted: (r: Rec) => void }) {
+export function EditSheet({ rec: initial, startConfirm = false, onClose, onDeleted }: { rec: Rec; startConfirm?: boolean; onClose: () => void; onDeleted: (r: Rec) => void }) {
   const store = getStore();
   const me = useStore((s) => s.session)!.userId;
   const family = useStore((s) => s.family)!;
   const [base, setBase] = useState(initial);
   const [form, setForm] = useState(() => toForm(initial));
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(startConfirm);
   const [conflict, setConflict] = useState('');
   const set = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
 

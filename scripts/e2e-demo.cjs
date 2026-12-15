@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const OUT = require('os').tmpdir() + '/hk-shots-'; // 스크린샷 저장 위치
+const OUT = require('os').tmpdir() + '/hk-shots-';
 const URL = 'http://localhost:4173/';
 const errors = [];
 (async () => {
@@ -141,6 +141,21 @@ const errors = [];
   await p.getByRole('button', { name: '되돌리기' }).click();
   await p.getByRole('button', { name: /분유 170ml/ }).waitFor();
   step('long-press edit, delete, undo');
+  // 왼쪽 스와이프 → 수정/삭제
+  const sw = p.getByRole('button', { name: /이유식 · 소고기죽/ });
+  const sb = await sw.boundingBox();
+  await p.mouse.move(sb.x + sb.width - 30, sb.y + sb.height / 2); await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(sb.x + sb.width - 30 - i * 20, sb.y + sb.height / 2);
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+  await shot('10b-swipe');
+  await p.getByRole('button', { name: '삭제', exact: true }).click();
+  await p.getByText(/이유식 · 소고기죽 기록을 지울까요/).waitFor();
+  await p.getByRole('alertdialog').getByRole('button', { name: '지우기' }).click();
+  await p.getByText(/기록을 지웠어요/).waitFor();
+  await p.getByRole('button', { name: '되돌리기' }).click();
+  await p.getByRole('button', { name: /이유식 · 소고기죽/ }).waitFor();
+  step('swipe delete + undo');
   // 필터
   await p.getByRole('button', { name: '체온', exact: true }).click();
   if (await p.getByRole('button', { name: /분유 170ml/ }).count()) throw new Error('filter');

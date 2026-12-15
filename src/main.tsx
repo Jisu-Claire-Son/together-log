@@ -5,6 +5,7 @@ import { App } from './App';
 import { Store, setStore, JOIN_KEY } from './lib/store';
 import { DemoBackend } from './lib/demoBackend';
 import { SupabaseBackend } from './lib/supabaseBackend';
+import '@fontsource/jua';
 import './styles.css';
 
 // 초대 링크(?join=CODE)는 로그인 뒤에도 쓰도록 저장하고 주소에서 지운다

@@ -23,3 +23,5 @@ export const PlusIcon = () => <svg {...P} width={20} height={20}><path d="M12 5v
 export const LogoMark = () => (
   <svg {...P} width={26} height={26} strokeWidth={2}><circle cx="9" cy="9" r="3.5" /><circle cx="16" cy="11" r="2.5" /><path d="M3 20a6 6 0 0 1 12 0M14 20a4.5 4.5 0 0 1 7 -3.5" /></svg>
 );
+export const EditIcon = () => <svg {...P} width={20} height={20}><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></svg>;
+export const TrashIcon = () => <svg {...P} width={20} height={20}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>;

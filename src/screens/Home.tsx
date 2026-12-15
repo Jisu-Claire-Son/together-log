@@ -102,7 +102,7 @@ export function Home() {
     <main className="page">
       <div className="top">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '.125rem', minWidth: 0 }}>
-          <h1 style={{ fontSize: '1.375rem', fontWeight: 700, lineHeight: 1.3 }}>{family.baby_name}</h1>
+          <h1 style={{ fontSize: '1.75rem', lineHeight: 1.2 }}>{family.baby_name}</h1>
           <span className="small sub">{age ? age + ' · ' : ''}{dateLabel(now)}{night ? ' ' + hhmm(now) : ''}</span>
         </div>
         <div className="sync" role="status"><span className="dot" style={{ background: sync.dot }} />{sync.text}</div>
@@ -116,6 +116,12 @@ export function Home() {
 
       {running && (
         <div className="timer">
+          <svg className="timer-sky" aria-hidden="true" viewBox="0 0 350 100" preserveAspectRatio="xMaxYMid slice" fill="currentColor">
+            <circle cx="214" cy="18" r="1.6" opacity=".7" /><circle cx="238" cy="70" r="1.2" opacity=".5" /><circle cx="160" cy="84" r="1.4" opacity=".45" />
+            <circle cx="186" cy="40" r="1" opacity=".6" /><circle cx="128" cy="14" r="1.1" opacity=".5" />
+            <path d="M200 52l1.6 3.6 3.6 1.6-3.6 1.6-1.6 3.6-1.6-3.6-3.6-1.6 3.6-1.6z" opacity=".85" />
+            <path d="M142 46l1.2 2.6 2.6 1.2-2.6 1.2-1.2 2.6-1.2-2.6-2.6-1.2 2.6-1.2z" opacity=".6" />
+          </svg>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '.125rem' }}>
             <span className="small">수면 중 · {running.created_by === session.userId ? '내가' : josa(name(running.created_by), '이', '가')} {hhmm(running.at)}에 시작</span>
             <span className="timer-clock num" role="timer" aria-label={`잔 시간 ${clock((now.getTime() - Date.parse(running.at)) / 1000)}`}>{clock((now.getTime() - Date.parse(running.at)) / 1000)}</span>
@@ -125,7 +131,7 @@ export function Home() {
       )}
 
       <div className="tiles">
-        {KINDS.map((k) => <Tile key={k} kind={k} on={k === 'sleep' && !!running} sub={sub(k)} onTap={() => tap(k)} onLong={() => setSheet({ kind: k })} />)}
+        {KINDS.map((k) => { const t = sub(k); return <Tile key={k} kind={k} on={k === 'sleep' && !!running} sub={t} faded={t === '아직 기록 없음'} onTap={() => tap(k)} onLong={() => setSheet({ kind: k })} />; })}
       </div>
       <p id="tile-hint" className="pad small sub" style={{ marginTop: '.625rem' }}>한 번 누르면 바로 기록돼요. 길게 누르면 양과 시간을 바꿔요.</p>
 
@@ -152,13 +158,13 @@ export function Home() {
   );
 }
 
-function Tile({ kind, on, sub, onTap, onLong }: { kind: Kind; on: boolean; sub: string; onTap: () => void; onLong: () => void }) {
+function Tile({ kind, on, sub, faded, onTap, onLong }: { kind: Kind; on: boolean; sub: string; faded: boolean; onTap: () => void; onLong: () => void }) {
   const lp = useLongPress(onLong, onTap);
   const label = kind === 'sleep' && on ? '자는 중' : { feed: '분유', food: '이유식', sleep: '수면', diaper: '기저귀', med: '약', temp: '체온' }[kind];
   return (
-    <button className={'tile' + (on ? ' on' : '')} {...lp} aria-describedby="tile-hint">
-      <span className="tile-name"><KindIcon kind={kind} />{label}</span>
-      <span className="tile-sub">{sub}</span>
+    <button className={`tile k-${kind}` + (on ? ' on' : '')} {...lp} aria-describedby="tile-hint">
+      <span className="tile-name"><span className="badge"><KindIcon kind={kind} size={22} /></span>{label}</span>
+      <span className={'tile-sub' + (faded ? ' none' : '')}>{sub}</span>
     </button>
   );
 }

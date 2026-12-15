@@ -26,8 +26,14 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        navigateFallback: '/index.html'
+        // 글꼴은 한글 조각이 많아 미리 받지 않고, 쓰는 조각만 처음 볼 때 저장한다
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        navigateFallback: '/index.html',
+        runtimeCaching: [{
+          urlPattern: ({ url }) => /\.woff2?$/.test(url.pathname),
+          handler: 'CacheFirst',
+          options: { cacheName: 'fonts', expiration: { maxEntries: 200 } }
+        }]
       }
     })
   ]
