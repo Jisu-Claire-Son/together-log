@@ -1,1 +1,64 @@
-# together-log
+# 함께 기록
+
+가족이 같은 육아 기록을 실시간으로 남기고 보는 PWA. 화면은 'MVP 화면 시안' 캔버스, 동작은 'MVP 화면 설계 명세'를 따른다.
+
+- 화면 9개: 시작·초대 수락, 가족·아기 만들기, 홈(원탭 기록), 분유 양 시트, 체온 시트, 홈 밤 모드, 오늘 타임라인, 기록 편집 시트, 가족 설정
+- 탭 한 번 = 바로 저장 + 5초 되돌리기. 길게 누르기(0.5초) = 홈에서는 양·시간 바꿔 기록, 타임라인에서는 고치기·지우기
+- 분유 기본량·밤잠 기준·자주 쓰는 약·진행 중 수면 타이머는 가족 공통 데이터
+- 오프라인: 기록은 폰에 쌓았다가 연결되면 보낸다(보내지 않은 건수 표시)
+- 밤 모드 21:00–07:00 자동(이 폰 설정), CSV 내보내기, 홈 화면에 설치(PWA)
+
+## 바로 실행 (체험 모드)
+
+```bash
+npm install
+npm run dev
+```
+
+`.env`가 없으면 **체험 모드**로 실행된다. 메일 없이 들어가고, 기록은 그 브라우저에만 저장된다.
+같은 브라우저의 탭 두 개를 열어 한쪽에서 초대 링크를 만들고 다른 탭에서 열면, 두 사람이 실시간으로 함께 기록하는 흐름을 볼 수 있다.
+
+## 가족과 실제로 쓰기 (Supabase 연결)
+
+1. [supabase.com](https://supabase.com)에서 프로젝트를 만든다.
+2. SQL Editor에서 `supabase/migrations/0001_init.sql` 전체를 실행한다. (또는 Supabase CLI로 `supabase db push`)
+3. Authentication 설정
+   - URL Configuration: Site URL과 Redirect URLs에 앱 주소(예: `https://hamkke.example.com`)를 넣는다.
+   - Email Templates › Magic Link: 본문에 코드 `{{ .Token }}`을 추가한다. 예: `<p>앱에서 이 코드를 넣어도 돼요: <b>{{ .Token }}</b></p>`
+     아이폰에서 홈 화면에 설치한 앱은 Safari와 저장 공간이 달라, 메일 링크를 누르면 Safari에서 로그인된다. 설치한 앱에서는 이 6자리 코드를 넣어 로그인한다.
+4. `.env.example`을 `.env`로 복사하고 Project Settings › API의 URL과 anon key를 넣는다.
+5. `npm run build` 후 `dist/`를 HTTPS 정적 호스팅(Vercel, Netlify, Cloudflare Pages 등)에 올린다. SPA라 모든 경로를 `index.html`로 보내도록 설정한다.
+
+## 구조
+
+```
+supabase/migrations/0001_init.sql  테이블·RLS·초대/가족 만들기 함수·실시간
+src/lib/types.ts                    데이터 타입과 Backend 인터페이스
+src/lib/supabaseBackend.ts          Supabase 구현(메일 링크·코드 로그인, 실시간, presence)
+src/lib/demoBackend.ts              체험 모드 구현(localStorage + BroadcastChannel)
+src/lib/store.ts                    상태, 오프라인 outbox, 실시간 병합
+src/screens/                        Start, Setup, Home, Timeline, Family
+src/components/                     Sheet, RecordSheet(분유·체온·기타), EditSheet, Toast, TabBar …
+```
+
+### 데이터 규칙 (명세 '공유와 실시간 반영 규칙')
+- 모든 기록에 `created_by`(기록한 사람), `updated_by`(마지막으로 고친 사람)를 서버 트리거가 채운다. 폰이 보낸 값은 믿지 않는다.
+- 진행 중 수면은 `end_at`이 비어 있는 수면 기록이다. 가족당 1개만 허용하는 유니크 인덱스가 있어, 거의 동시에 시작하면 먼저 저장된 것만 남고 늦은 사람에게 "아빠가 13:05에 이미 시작했어요"를 보여 준다.
+- 지우기는 `deleted_at`을 채우는 방식이라 되돌리기·오프라인 동기화가 단순하다. 실제 행 삭제는 RLS로 막혀 있다.
+- 같은 기록을 동시에 고치면 나중에 저장한 내용이 남고, 편집 시트를 열어 둔 사람에게 주황 안내로 알리고 최신 내용으로 바꾼다.
+- 기록 id는 폰에서 만드는 uuid라 오프라인 기록도 그대로 올라간다.
+- 타임라인 '잔 시간'은 전날 밤잠 시작 시각부터 그날 밤잠 시작 시각 전까지 잔 시간의 합(진행 중 수면 포함)이다.
+
+## 확인
+
+```bash
+npx tsc -p tsconfig.json   # 타입 검사
+npm run build && npx vite preview --port 4173 &
+npm run e2e                # 체험 모드 전체 흐름(Playwright 필요)
+npm run icons              # public/icon.svg → PNG 아이콘(Playwright 필요)
+```
+
+## 아직 남은 것
+- 명세의 '정할 거리': 기록자 표시를 호칭으로 할지 이름으로 할지(지금은 호칭, 가족 탭에서 바꿀 수 있음), 되돌리기 5초가 밤에도 충분한지.
+- 진동(Vibration API)은 넣지 않았다. iOS Safari는 지원하지 않는다.
+- 2차로 미룬 것: 음성 기록, 통계, 성장 곡선, 사진·일기, 푸시 알림, 아기 여러 명, 기저귀 대변/소변 빠른 전환.
