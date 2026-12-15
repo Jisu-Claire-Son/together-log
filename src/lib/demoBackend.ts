@@ -98,7 +98,7 @@ export class DemoBackend implements Backend {
     const s = this.me();
     const db = load();
     const id = uid();
-    db.families.push({ id, baby_name: babyName.trim(), baby_birth: babyBirth, feed_default_ml: 160, night_start: '19:00', night_end: '07:00', med_default: '', created_by: s.userId });
+    db.families.push({ id, baby_name: babyName.trim(), baby_birth: babyBirth, feed_default_ml: 160, night_start: '19:00', night_end: '07:00', med_default: '', ingredients: [], created_by: s.userId });
     db.members.push({ family_id: id, user_id: s.userId, display_name: displayName.trim(), color: COLORS[0], joined_at: now(), last_seen_at: now() });
     this.save(db);
     return id;
@@ -228,5 +228,5 @@ export class DemoBackend implements Backend {
 
 function strip(f: Family & { created_by?: string }): Family {
   const { id, baby_name, baby_birth, feed_default_ml, night_start, night_end, med_default } = f;
-  return { id, baby_name, baby_birth, feed_default_ml, night_start, night_end, med_default };
+  return { id, baby_name, baby_birth, feed_default_ml, night_start, night_end, med_default, ingredients: f.ingredients ?? [] };
 }

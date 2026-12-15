@@ -4,10 +4,10 @@ export const pad = (n: number) => String(n).padStart(2, '0');
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
 export const KIND_LABEL: Record<Kind, string> = {
-  feed: '분유', food: '이유식', sleep: '수면', diaper: '기저귀', med: '약', temp: '체온'
+  feed: '분유', food: '이유식', meal: '유아식', sleep: '수면', diaper: '기저귀', med: '약', temp: '체온'
 };
 export const KIND_DOT: Record<Kind, string> = {
-  feed: '#2F5D8C', food: '#A35418', sleep: '#5B4E8C', diaper: '#2E7D4F', med: '#7A3E72', temp: '#B3261E'
+  feed: '#2F5D8C', food: '#A35418', meal: '#7A5600', sleep: '#5B4E8C', diaper: '#2E7D4F', med: '#7A3E72', temp: '#B3261E'
 };
 export const DIAPER_LABEL = { pee: '소변', poo: '대변', both: '소변+대변' } as const;
 export const SITE_LABEL = { ear: '귀', armpit: '겨드랑이', forehead: '이마' } as const;
@@ -95,7 +95,7 @@ export function isNightMode(now: Date) {
 export function recLabel(r: Rec, f?: Family) {
   switch (r.kind) {
     case 'feed': return `분유 ${r.amount_ml ?? 0}ml`;
-    case 'food': return r.memo ? `이유식 · ${firstLine(r.memo)}` : '이유식';
+    case 'food': case 'meal': return mealLabel(r);
     case 'diaper': return `기저귀 · ${DIAPER_LABEL[r.diaper ?? 'pee']}`;
     case 'med': return `약 · ${r.med_name || '이름 없음'}`;
     case 'temp': return `체온 ${r.temp_c?.toFixed(1) ?? '-'}℃`;
@@ -110,13 +110,29 @@ export function recLabel(r: Rec, f?: Family) {
 
 const firstLine = (s: string) => s.split('\n')[0].slice(0, 20);
 
+/** 이유식·유아식: "이유식 80g · 소고기, 당근" */
+export function mealLabel(r: Rec) {
+  const amt = r.amount_g != null ? ` ${r.amount_g}g` : '';
+  const ing = r.ingredients?.length ? r.ingredients.join(', ') : r.memo ? firstLine(r.memo) : '';
+  return `${KIND_LABEL[r.kind]}${amt}${ing ? ' · ' + ing : ''}`;
+}
+
+/** 생후 개월 수(모르면 null) */
+export function ageMonths(birth: string | null, now: Date) {
+  if (!birth) return null;
+  const b = new Date(birth + 'T00:00:00');
+  let m = (now.getFullYear() - b.getFullYear()) * 12 + now.getMonth() - b.getMonth();
+  if (now.getDate() < b.getDate()) m -= 1;
+  return m < 0 ? null : m;
+}
+
 export function toastText(r: Rec) {
   switch (r.kind) {
     case 'feed': return `분유 ${r.amount_ml}ml 기록했어요`;
     case 'diaper': return `기저귀(${DIAPER_LABEL[r.diaper ?? 'pee']}) 기록했어요`;
     case 'med': return `${r.med_name || '약'} 기록했어요`;
     case 'temp': return `체온 ${r.temp_c?.toFixed(1)}℃ 기록했어요`;
-    case 'food': return '이유식 기록했어요';
+    case 'food': case 'meal': return `${mealLabel(r)} 기록했어요`;
     case 'sleep': return r.end_at ? `수면 ${duration((Date.parse(r.end_at) - Date.parse(r.at)) / 60000)} 기록했어요` : '수면 시작했어요. 가족에게도 보여요';
   }
 }

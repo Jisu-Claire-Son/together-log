@@ -53,7 +53,7 @@ export function Start() {
   return (
     <main className="page" style={{ padding: 'calc(3.5rem + var(--safe-t)) 1.5rem 2rem', gap: '1.5rem' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '.625rem' }}>
-        <span aria-hidden="true" style={{ width: '3rem', height: '3rem', borderRadius: '.875rem', background: '#2F5D8C', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LogoMark /></span>
+        <span aria-hidden="true" style={{ width: '3rem', height: '3rem', borderRadius: '.875rem', background: 'var(--primary)', color: 'var(--on-primary)', boxShadow: '0 3px 0 var(--primary-pop)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LogoMark /></span>
         <h1 style={{ fontSize: '1.75rem', fontWeight: 700, lineHeight: 1.3 }}>함께 기록</h1>
         <p className="sub" style={{ fontSize: '1rem', lineHeight: 1.6 }}>가족이 같은 육아 기록을 실시간으로 봐요. 광고는 없어요.</p>
       </div>

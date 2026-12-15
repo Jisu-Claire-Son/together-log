@@ -1,4 +1,4 @@
-import { FamilyIcon, HomeIcon, ListIcon } from './Icons';
+import { FamilyIcon, HomeIcon, ListIcon, RecipeIcon } from './Icons';
 import type { Route } from '../App';
 
 export function TabBar({ route }: { route: Route }) {
@@ -9,6 +9,7 @@ export function TabBar({ route }: { route: Route }) {
     <nav className="tabbar" aria-label="주요 메뉴">
       {tab('home', '홈', <HomeIcon />)}
       {tab('timeline', '타임라인', <ListIcon />)}
+      {tab('recipes', '레시피', <RecipeIcon />)}
       {tab('family', '가족', <FamilyIcon />)}
     </nav>
   );

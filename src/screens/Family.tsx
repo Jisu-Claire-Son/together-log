@@ -8,9 +8,11 @@ import { ChevronRight, PlusIcon } from '../components/Icons';
 import { Sheet } from '../components/Sheet';
 import { InviteCard } from '../components/InviteCard';
 import { RolePicker } from '../components/RolePicker';
+import { BirthPicker } from '../components/BirthPicker';
+import { CloseIcon } from '../components/Icons';
 import { useTheme, useToast } from '../App';
 
-type Open = null | 'invite' | 'feed' | 'night' | 'med' | 'baby' | 'me';
+type Open = null | 'invite' | 'feed' | 'night' | 'med' | 'ing' | 'baby' | 'me';
 
 export function Family({ arg }: { arg: string }) {
   const store = getStore();
@@ -41,13 +43,14 @@ export function Family({ arg }: { arg: string }) {
   const rules = [
     { key: 'feed' as const, label: '분유 기본량', value: `${family.feed_default_ml}ml` },
     { key: 'night' as const, label: '밤잠 기준 시간', value: `${family.night_start}–${family.night_end}` },
-    { key: 'med' as const, label: '자주 쓰는 약', value: family.med_default || '없음' }
+    { key: 'med' as const, label: '자주 쓰는 약', value: family.med_default || '없음' },
+    { key: 'ing' as const, label: '우리 집 재료', value: family.ingredients.length ? `${family.ingredients.length}개` : '없음' }
   ];
 
   return (
     <main className="page" style={{ padding: 'calc(1rem + var(--safe-t)) 1.25rem calc(var(--tab-h) + var(--safe-b) + 1.5rem)', gap: '.875rem' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h1 style={{ fontSize: '1.375rem', fontWeight: 700 }}>{familyOf(family.baby_name)} 가족</h1>
+        <h1 style={{ fontSize: '1.75rem', lineHeight: 1.2 }}>{familyOf(family.baby_name)} 가족</h1>
         <button className="link" onClick={() => setOpen('baby')}>아기 정보</button>
       </div>
 
@@ -68,7 +71,7 @@ export function Family({ arg }: { arg: string }) {
               </>
             );
             return mine
-              ? <button key={m.user_id} className="set-row" style={{ gap: '.75rem' }} onClick={() => setOpen('me')} aria-label={`내 이름 ${m.display_name}, 바꾸기`}>{inner}</button>
+              ? <button key={m.user_id} className="set-row" style={{ gap: '.75rem' }} onClick={() => setOpen('me')}>{inner}<span className="sr-only">, 내 이름 바꾸기</span></button>
               : <div key={m.user_id} className="set-row" style={{ gap: '.75rem' }}>{inner}</div>;
           })}
           <button className="set-row" style={{ color: 'var(--accent-text)', fontWeight: 700 }} onClick={() => setOpen('invite')}><PlusIcon />초대 링크 보내기</button>
@@ -94,7 +97,7 @@ export function Family({ arg }: { arg: string }) {
         <div className="group">
           <button role="switch" aria-checked={auto} className="set-row" style={{ minHeight: '3.5rem', gap: '.75rem' }} onClick={() => setAuto(!auto)}>
             <span style={{ flex: 1, display: 'flex', flexDirection: 'column' }}><span style={{ fontSize: '.9375rem' }}>밤 모드 자동</span><span className="tiny sub">21:00–07:00 어두운 화면</span></span>
-            <span aria-hidden="true" className="switch-track" style={{ background: auto ? 'var(--accent)' : 'var(--disabled)' }}><span className="switch-knob" style={{ left: auto ? '1.4375rem' : '.1875rem' }} /></span>
+            <span aria-hidden="true" className="switch-track" style={{ background: auto ? 'var(--accent)' : 'var(--key)' }}><span className="switch-knob" style={{ left: auto ? '1.375rem' : '.125rem' }} /></span>
           </button>
           <button className="set-row" onClick={() => { if (confirm('이 폰에서 로그아웃할까요? 기록은 가족 모두에게 그대로 남아요.')) store.signOut(); }}>
             <span style={{ flex: 1, fontSize: '.9375rem' }}>로그아웃</span>
@@ -124,6 +127,7 @@ export function Family({ arg }: { arg: string }) {
       {open === 'feed' && <FeedDefaultSheet onClose={close} />}
       {open === 'night' && <NightSheet onClose={close} />}
       {open === 'med' && <MedSheet onClose={close} />}
+      {open === 'ing' && <IngSheet onClose={close} />}
       {open === 'baby' && <BabySheet onClose={close} />}
       {open === 'me' && <MeSheet onClose={close} />}
     </main>
@@ -194,6 +198,30 @@ function MedSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+function IngSheet({ onClose }: { onClose: () => void }) {
+  const store = getStore();
+  const family = useStore((s) => s.family)!;
+  const [msg, setMsg] = useState('');
+  const remove = async (n: string) => {
+    if (await store.updateFamily({ ingredients: family.ingredients.filter((x) => x !== n) })) setMsg(`${n} 재료를 뺐어요`);
+  };
+  return (
+    <Sheet title="우리 집 재료" onClose={onClose}>
+      <p className="small sub" style={{ lineHeight: 1.6 }}>이유식·유아식을 기록할 때 직접 추가한 재료예요. 빼도 이미 남긴 기록은 그대로예요.</p>
+      {family.ingredients.length ? (
+        <ul className="chips" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {family.ingredients.map((n) => (
+            <li key={n}><button type="button" className="chip ing-del" aria-label={`${n} 빼기`} onClick={() => remove(n)}>{n}<CloseIcon /></button></li>
+          ))}
+        </ul>
+      ) : <p className="empty">아직 추가한 재료가 없어요. 이유식을 기록할 때 '재료 직접 추가'로 넣을 수 있어요.</p>}
+      <p className="sr-only" role="status">{msg}</p>
+      {SHARED_NOTE}
+      <button className="btn btn-ghost" onClick={onClose}>닫기</button>
+    </Sheet>
+  );
+}
+
 function BabySheet({ onClose }: { onClose: () => void }) {
   const store = getStore();
   const family = useStore((s) => s.family)!;
@@ -203,9 +231,8 @@ function BabySheet({ onClose }: { onClose: () => void }) {
     <Sheet title="아기 정보" onClose={onClose}>
       <div className="field"><label htmlFor="bn" className="label">아기 이름</label><input id="bn" className="input" maxLength={40} value={name} onChange={(x) => setName(x.target.value)} /></div>
       <div className="field">
-        <label htmlFor="bb" className="label">태어난 날</label>
-        <input id="bb" className="input" type="date" value={birth} onChange={(x) => setBirth(x.target.value)} />
-        <span className="small sub">{birth ? babyAge(birth, new Date()) + ' · ' : ''}월령 표시에만 써요.</span>
+        <BirthPicker value={birth} onChange={setBirth} describedBy="bb-help" />
+        <span id="bb-help" className="small sub">{birth ? babyAge(birth, new Date()) + ' · ' : ''}월령 표시와 레시피 추천에 써요.</span>
       </div>
       <Actions onClose={onClose} disabled={!name.trim()} onSave={async () => { if (await store.updateFamily({ baby_name: name.trim(), baby_birth: birth || null })) onClose(); }} />
     </Sheet>

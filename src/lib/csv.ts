@@ -13,9 +13,9 @@ const cell = (v: unknown) => {
 
 export function toCsv(recs: Rec[], members: Member[]) {
   const name = (id: string) => members.find((m) => m.user_id === id)?.display_name ?? '';
-  const head = ['시각', '끝난 시각', '종류', '양(ml)', '남긴 양(ml)', '체온(℃)', '측정 부위', '기저귀', '약', '메모', '기록한 사람', '마지막으로 고친 사람'];
+  const head = ['시각', '끝난 시각', '종류', '양(ml)', '남긴 양(ml)', '먹은 양(g)', '재료', '체온(℃)', '측정 부위', '기저귀', '약', '메모', '기록한 사람', '마지막으로 고친 사람'];
   const rows = recs.map((r) => [
-    local(r.at), local(r.end_at), KIND_LABEL[r.kind], r.amount_ml, r.left_ml,
+    local(r.at), local(r.end_at), KIND_LABEL[r.kind], r.amount_ml, r.left_ml, r.amount_g, r.ingredients?.join(' / '),
     r.temp_c?.toFixed(1), r.temp_site ? SITE_LABEL[r.temp_site] : '', r.diaper ? DIAPER_LABEL[r.diaper] : '',
     r.med_name, r.memo, name(r.created_by), r.updated_by !== r.created_by ? name(r.updated_by) : ''
   ]);

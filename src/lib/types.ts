@@ -1,4 +1,4 @@
-export type Kind = 'feed' | 'food' | 'sleep' | 'diaper' | 'med' | 'temp';
+export type Kind = 'feed' | 'food' | 'meal' | 'sleep' | 'diaper' | 'med' | 'temp';
 export type Diaper = 'pee' | 'poo' | 'both';
 export type TempSite = 'ear' | 'armpit' | 'forehead';
 
@@ -9,6 +9,8 @@ export interface Rec {
   at: string;              // ISO. 수면은 시작 시각
   end_at: string | null;   // 수면 끝. null이면 진행 중
   amount_ml: number | null;
+  amount_g: number | null;   // 이유식·유아식 먹은 양
+  ingredients: string[] | null; // 이유식·유아식 재료
   left_ml: number | null;
   temp_c: number | null;
   temp_site: TempSite | null;
@@ -30,6 +32,7 @@ export interface Family {
   night_start: string;       // HH:MM
   night_end: string;         // HH:MM
   med_default: string;
+  ingredients: string[];     // 가족이 직접 추가한 재료
 }
 
 export interface Member {

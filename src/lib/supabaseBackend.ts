@@ -14,13 +14,14 @@ function toFamily(row: Record<string, unknown>): Family {
     feed_default_ml: row.feed_default_ml as number,
     night_start: hhmm(row.night_start as string),
     night_end: hhmm(row.night_end as string),
-    med_default: (row.med_default as string) ?? ''
+    med_default: (row.med_default as string) ?? '',
+    ingredients: (row.ingredients as string[] | null) ?? []
   };
 }
 
 function toRec(row: Record<string, unknown>): Rec {
   const r = row as unknown as Rec;
-  return { ...r, temp_c: r.temp_c == null ? null : Number(r.temp_c) };
+  return { ...r, temp_c: r.temp_c == null ? null : Number(r.temp_c), amount_g: r.amount_g ?? null, ingredients: r.ingredients ?? null };
 }
 
 /** fetch 실패·오프라인은 NetworkError로 바꿔 나중에 다시 보낸다 */

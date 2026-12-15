@@ -3,6 +3,8 @@ import { getStore } from '../lib/store';
 import { familyOf } from '../lib/josa';
 import { RolePicker } from '../components/RolePicker';
 import { InviteCard } from '../components/InviteCard';
+import { BirthPicker } from '../components/BirthPicker';
+import { babyAge } from '../lib/format';
 
 export function Setup({ onDone }: { onDone: () => void }) {
   const store = getStore();
@@ -30,15 +32,14 @@ export function Setup({ onDone }: { onDone: () => void }) {
       <span className="small sub">{step === 1 ? '1/2 · 가족 만들기' : '2/2 · 초대'}</span>
       {step === 1 ? (
         <>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.4 }}>아기와 나를 알려 주세요</h1>
+          <h1 style={{ fontSize: '1.625rem', lineHeight: 1.35 }}>아기와 나를 알려 주세요</h1>
           <div className="field">
             <label htmlFor="baby" className="label">아기 이름 (애칭도 괜찮아요)</label>
             <input id="baby" className="input" maxLength={40} value={baby} onChange={(e) => setBaby(e.target.value)} placeholder="예: 하율" />
           </div>
           <div className="field">
-            <label htmlFor="birth" className="label">태어난 날</label>
-            <input id="birth" className="input" type="date" value={birth} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setBirth(e.target.value)} aria-describedby="birth-help" />
-            <span id="birth-help" className="small sub">월령 표시에만 써요.</span>
+            <BirthPicker value={birth} onChange={setBirth} describedBy="birth-help" />
+            <span id="birth-help" className="small sub">{birth ? babyAge(birth, new Date()) + ' · ' : '년, 월, 일 순서로 골라요. '}월령 표시와 레시피 추천에 써요.</span>
           </div>
           <RolePicker value={role} onChange={setRole} />
           {err && <p className="error" role="alert">{err}</p>}
@@ -46,7 +47,7 @@ export function Setup({ onDone }: { onDone: () => void }) {
         </>
       ) : (
         <>
-          <h1 style={{ fontSize: '1.5rem', fontWeight: 700, lineHeight: 1.4 }}>함께 기록할 사람을 초대해요</h1>
+          <h1 style={{ fontSize: '1.625rem', lineHeight: 1.35 }}>함께 기록할 사람을 초대해요</h1>
           <p className="sub" style={{ fontSize: '.9375rem', lineHeight: 1.6 }}>링크를 받은 사람은 이메일만 넣으면 {familyOf(baby.trim())} 가족에 들어와요. 인원 제한은 없어요.</p>
           <InviteCard familyId={familyId} babyName={baby.trim()} />
           <p className="small sub" style={{ lineHeight: 1.6 }}>공유하기는 폰의 공유 창(카카오톡, 문자 등)을 열어요. 초대는 나중에 가족 탭에서도 할 수 있어요.</p>

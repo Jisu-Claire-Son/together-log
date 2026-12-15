@@ -5,16 +5,17 @@ import type { Diaper, Rec, TempSite } from '../lib/types';
 import { KIND_LABEL, fromLocalInput, hhmm, recLabel, toLocalInput } from '../lib/format';
 import { josa } from '../lib/josa';
 import { Sheet } from './Sheet';
-import { DiaperFields, TempFields, tempState } from './Fields';
+import { DiaperFields, GramFields, TempFields, tempState } from './Fields';
+import { IngredientPicker } from './IngredientPicker';
 
 interface Form {
-  at: string; end: string; amount: string; left: string; temp: string; site: TempSite; diaper: Diaper; med: string; memo: string;
+  at: string; end: string; amount: string; left: string; temp: string; site: TempSite; diaper: Diaper; med: string; memo: string; grams: number; ings: string[];
 }
 const toForm = (r: Rec): Form => ({
   at: toLocalInput(r.at), end: r.end_at ? toLocalInput(r.end_at) : '',
   amount: r.amount_ml != null ? String(r.amount_ml) : '', left: r.left_ml != null ? String(r.left_ml) : '',
   temp: r.temp_c != null ? r.temp_c.toFixed(1) : '', site: r.temp_site ?? 'ear', diaper: r.diaper ?? 'pee',
-  med: r.med_name ?? '', memo: r.memo ?? ''
+  med: r.med_name ?? '', memo: r.memo ?? '', grams: r.amount_g ?? 0, ings: r.ingredients ?? []
 });
 
 export function EditSheet({ rec: initial, startConfirm = false, onClose, onDeleted }: { rec: Rec; startConfirm?: boolean; onClose: () => void; onDeleted: (r: Rec) => void }) {
@@ -51,6 +52,7 @@ export function EditSheet({ rec: initial, startConfirm = false, onClose, onDelet
     if (k === 'feed') { p.amount_ml = Number(form.amount); p.left_ml = form.left ? Number(form.left) : null; }
     if (k === 'temp') { p.temp_c = Math.round(temp.v * 10) / 10; p.temp_site = form.site; }
     if (k === 'diaper') p.diaper = form.diaper;
+    if (k === 'food' || k === 'meal') { p.amount_g = form.grams; p.ingredients = form.ings.length ? form.ings : null; }
     if (k === 'med') p.med_name = form.med.trim();
     if (k === 'sleep') p.end_at = form.end ? fromLocalInput(form.end) : null;
     store.update(base.id, p);
@@ -85,7 +87,8 @@ export function EditSheet({ rec: initial, startConfirm = false, onClose, onDelet
             {k === 'feed' && (
               <div className="field">
                 <label htmlFor="e-amt" className="label">양 (ml)</label>
-                <input id="e-amt" className="input num" type="number" inputMode="numeric" min={0} max={1000} value={form.amount} onChange={(e) => set({ amount: e.target.value })} aria-invalid={amountBad} />
+                <input id="e-amt" className="input num" type="number" inputMode="numeric" min={0} max={1000} value={form.amount} onChange={(e) => set({ amount: e.target.value })} aria-invalid={amountBad} aria-describedby={amountBad ? 'e-amt-err' : undefined} />
+                {amountBad && <p id="e-amt-err" className="error">양을 숫자로 넣어 주세요.</p>}
               </div>
             )}
           </div>
@@ -98,12 +101,18 @@ export function EditSheet({ rec: initial, startConfirm = false, onClose, onDelet
           {k === 'sleep' && (
             <div className="field">
               <label htmlFor="e-end" className="label">깬 시각 <span className="sub" style={{ fontWeight: 400 }}>(비우면 자는 중)</span></label>
-              <input id="e-end" className="input" type="datetime-local" value={form.end} onChange={(e) => set({ end: e.target.value })} aria-invalid={endBad} />
-              {endBad && <p className="error">깬 시각이 잠든 시각보다 뒤여야 해요.</p>}
+              <input id="e-end" className="input" type="datetime-local" value={form.end} onChange={(e) => set({ end: e.target.value })} aria-invalid={endBad} aria-describedby={endBad ? 'e-end-err' : undefined} />
+              {endBad && <p id="e-end-err" className="error">깬 시각이 잠든 시각보다 뒤여야 해요.</p>}
             </div>
           )}
           {k === 'temp' && <TempFields text={form.temp} setText={(v) => set({ temp: v })} site={form.site} setSite={(v) => set({ site: v })} />}
           {k === 'diaper' && <DiaperFields value={form.diaper} onChange={(v) => set({ diaper: v })} />}
+          {(k === 'food' || k === 'meal') && (
+            <>
+              <GramFields amount={form.grams} setAmount={(v) => set({ grams: v })} />
+              <IngredientPicker value={form.ings} onChange={(v) => set({ ings: v })} />
+            </>
+          )}
           {k === 'med' && (
             <div className="field">
               <label htmlFor="e-med" className="label">약 이름과 양</label>

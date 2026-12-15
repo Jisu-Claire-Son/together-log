@@ -198,7 +198,7 @@ export class Store {
     const t = new Date().toISOString();
     return this.put({
       id: crypto.randomUUID(), family_id: family!.id, kind, at: t, end_at: null,
-      amount_ml: null, left_ml: null, temp_c: null, temp_site: null, diaper: null, med_name: null, memo: null,
+      amount_ml: null, amount_g: null, ingredients: null, left_ml: null, temp_c: null, temp_site: null, diaper: null, med_name: null, memo: null,
       created_by: session!.userId, updated_by: session!.userId, created_at: t, updated_at: t, deleted_at: null,
       ...fields
     });

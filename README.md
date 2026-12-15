@@ -5,7 +5,10 @@
 - 화면 9개: 시작·초대 수락, 가족·아기 만들기, 홈(원탭 기록), 분유 양 시트, 체온 시트, 홈 밤 모드, 오늘 타임라인, 기록 편집 시트, 가족 설정
 - 탭 한 번 = 바로 저장 + 5초 되돌리기. 길게 누르기(0.5초) = 홈에서는 양·시간 바꿔 기록, 타임라인에서는 고치기
 - 타임라인 기록을 왼쪽으로 밀면 수정·삭제 버튼(삭제는 확인 후, 10초 되돌리기)
-- 분유 기본량·밤잠 기준·자주 쓰는 약·진행 중 수면 타이머는 가족 공통 데이터
+- 이유식·유아식: 먹은 양(g)과 재료를 기록. 기본 재료(소고기·닭고기·당근·브로콜리 등 27가지)에 직접 추가한 재료는 가족 모두의 목록에 들어간다
+- 레시피 탭: 이유식(초기~완료기)·유아식 레시피 검색, '있는 재료로 추천'에서 재료를 고르면 많이 들어간 레시피부터 보여 주고, 레시피에서 바로 기록
+- 생년월일은 년 → 월 → 일 선택 상자(아이폰에서도 일까지 확실히 고름). 월령으로 맞는 레시피만 보여 준다
+- 분유 기본량·밤잠 기준·자주 쓰는 약·우리 집 재료·진행 중 수면 타이머는 가족 공통 데이터
 - 오프라인: 기록은 폰에 쌓았다가 연결되면 보낸다(보내지 않은 건수 표시)
 - 밤 모드 21:00–07:00 자동(이 폰 설정), CSV 내보내기, 홈 화면에 설치(PWA)
 
@@ -22,7 +25,7 @@ npm run dev
 ## 가족과 실제로 쓰기 (Supabase 연결)
 
 1. [supabase.com](https://supabase.com)에서 프로젝트를 만든다.
-2. SQL Editor에서 `supabase/migrations/0001_init.sql` 전체를 실행한다. (또는 Supabase CLI로 `supabase db push`)
+2. SQL Editor에서 `supabase/migrations/0001_init.sql` 전체를 실행하고, 이어서 `0002_food.sql`(이유식·유아식 양·재료)을 실행한다. 이미 0001만 실행해 둔 프로젝트라면 0002만 실행하면 된다. (또는 Supabase CLI로 `supabase db push`)
 3. Authentication 설정
    - URL Configuration: Site URL과 Redirect URLs에 앱 주소(예: `https://hamkke.example.com`)를 넣는다.
    - Email Templates › Magic Link: 본문에 코드 `{{ .Token }}`을 추가한다. 예: `<p>앱에서 이 코드를 넣어도 돼요: <b>{{ .Token }}</b></p>`
@@ -34,13 +37,21 @@ npm run dev
 
 ```
 supabase/migrations/0001_init.sql  테이블·RLS·초대/가족 만들기 함수·실시간
+supabase/migrations/0002_food.sql  유아식 종류, 먹은 양(g)·재료, 가족 재료 목록
+src/lib/recipes.ts                  기본 레시피(간을 하지 않는 것이 기본)와 재료로 찾기
+src/lib/ingredients.ts              기본 재료 목록
 src/lib/types.ts                    데이터 타입과 Backend 인터페이스
 src/lib/supabaseBackend.ts          Supabase 구현(메일 링크·코드 로그인, 실시간, presence)
 src/lib/demoBackend.ts              체험 모드 구현(localStorage + BroadcastChannel)
 src/lib/store.ts                    상태, 오프라인 outbox, 실시간 병합
-src/screens/                        Start, Setup, Home, Timeline, Family
+src/screens/                        Start, Setup, Home, Timeline, Recipes, Family
 src/components/                     Sheet, RecordSheet(분유·체온·기타), EditSheet, Toast, TabBar …
 ```
+
+### 디자인과 접근성
+- 딸기우유빛 바탕에 종류마다 파스텔 스티커(색 면 + 테두리 + 아래로 튀어나온 그림자). 둥근 제목 글꼴 주아.
+- WCAG 2.2 AA: 글자 대비 4.5:1, 입력칸 테두리·초점 표시 3:1(`check:contrast`로 140개 조합 검사), 터치 영역 44px 이상, 고른 상태는 색과 함께 체크 표시·굵은 테두리, 오류는 입력칸과 연결(`aria-describedby`), 되돌리기 알림은 손가락을 대거나 키보드로 가 있는 동안 멈춤, 화면마다 문서 제목, 밀기 동작은 길게 누르기·Enter로도 가능, 동작 줄이기 설정 존중.
+- 밤에는 명세대로 순수 흰색과 파란색을 쓰지 않는다(검사 스크립트가 확인).
 
 ### 데이터 규칙 (명세 '공유와 실시간 반영 규칙')
 - 모든 기록에 `created_by`(기록한 사람), `updated_by`(마지막으로 고친 사람)를 서버 트리거가 채운다. 폰이 보낸 값은 믿지 않는다.
@@ -55,7 +66,8 @@ src/components/                     Sheet, RecordSheet(분유·체온·기타), 
 ```bash
 npx tsc -p tsconfig.json   # 타입 검사
 npm run build && npx vite preview --port 4173 &
-npm run e2e                # 체험 모드 전체 흐름(Playwright 필요)
+npm run e2e                # 체험 모드 전체 흐름 + 화면마다 axe 접근성 검사(Playwright 필요)
+npm run check:contrast     # 디자인 토큰 명도 대비(WCAG 2.2 AA, 낮·밤)
 npm run icons              # public/icon.svg → PNG 아이콘(Playwright 필요)
 ```
 

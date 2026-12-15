@@ -9,7 +9,7 @@ import { EditSheet } from '../components/EditSheet';
 import { useToast } from '../App';
 
 type Filter = 'all' | Kind;
-const FILTERS: Filter[] = ['all', 'feed', 'food', 'sleep', 'diaper', 'med', 'temp'];
+const FILTERS: Filter[] = ['all', 'feed', 'food', 'meal', 'sleep', 'diaper', 'med', 'temp'];
 
 interface Row { rec: Rec; time: string; sortKey: number; label: string; detail: string; live: boolean }
 
@@ -55,7 +55,8 @@ export function Timeline() {
       const bits: string[] = [];
       if (r.kind === 'feed' && r.left_ml) bits.push(`${r.left_ml}ml 남김`);
       if (r.kind === 'temp' && r.temp_site) bits.push(SITE_LABEL[r.temp_site]);
-      if (r.memo && r.kind !== 'food') bits.push(r.memo.split('\n')[0]);
+      const meal = r.kind === 'food' || r.kind === 'meal';
+      if (r.memo && (!meal || r.ingredients?.length)) bits.push(r.memo.split('\n')[0]);
       rows.push({ rec: r, time: hhmm(r.at), sortKey: Date.parse(r.at), label: recLabel(r, family), detail: bits.join(' · '), live: false });
     }
     for (const row of rows) {
@@ -67,6 +68,7 @@ export function Timeline() {
     // 합계: 분유·기저귀는 이 날짜, 잔 시간은 밤잠 기준(전날 밤 시작 ~ 이날 밤 시작)
     const feeds = rows.filter((x) => x.rec.kind === 'feed');
     const diapers = rows.filter((x) => x.rec.kind === 'diaper');
+    const meals = rows.filter((x) => x.rec.kind === 'food' || x.rec.kind === 'meal');
     const wFrom = atTime(addDays(day, -1), family.night_start).getTime();
     const wTo = Math.min(atTime(day, family.night_start).getTime(), now.getTime());
     let sleepMin = 0;
@@ -80,6 +82,7 @@ export function Timeline() {
       rows,
       sums: {
         feed: feeds.length ? `${feeds.length}회 · ${feeds.reduce((n, x) => n + (x.rec.amount_ml ?? 0), 0)}ml` : '0회',
+        meal: meals.length ? `${meals.length}회 · ${meals.reduce((n, x) => n + (x.rec.amount_g ?? 0), 0)}g` : '0회',
         sleep: duration(sleepMin),
         diaper: `${diapers.length}회`
       }
@@ -98,11 +101,11 @@ export function Timeline() {
         <button className="icon-btn" aria-label="다음 날" disabled={isToday} onClick={() => setDay(addDays(day, 1))}><ChevronRight /></button>
       </div>
 
-      <div className="sums">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.125rem' }}><span className="tiny sub">분유</span><span className="sum-v num">{sums.feed}</span></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.125rem' }}><span className="tiny sub">잔 시간</span><span className="sum-v num">{sums.sleep}</span></div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '.125rem' }}><span className="tiny sub">기저귀</span><span className="sum-v num">{sums.diaper}</span></div>
-      </div>
+      <dl className="sums">
+        {([['feed', '분유', sums.feed], ['food', '이유식·유아식', sums.meal], ['sleep', '잔 시간', sums.sleep], ['diaper', '기저귀', sums.diaper]] as const).map(([k, l, v]) => (
+          <div key={k} className={`sum k-${k}`}><dt className="tiny">{l}</dt><dd className="sum-v num">{v}</dd></div>
+        ))}
+      </dl>
       <div className="pad" style={{ marginTop: '.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '.5rem' }}>
         <span className="tiny sub">밤잠 기준 {family.night_start}–{family.night_end} · 진행 중 수면 포함</span>
         <a className="link" style={{ fontSize: '.8125rem' }} href="#/family/night">기준 바꾸기</a>
@@ -123,7 +126,7 @@ export function Timeline() {
                 onEdit={() => setEditing({ rec: row.rec })} onDelete={() => setEditing({ rec: row.rec, del: true })} />
             ))}
           </ol>
-          <p className="tiny sub" style={{ textAlign: 'center', marginTop: '.75rem' }}>기록을 왼쪽으로 밀면 고치거나 지울 수 있어요</p>
+          <p id="swipe-hint" className="tiny sub" style={{ textAlign: 'center', marginTop: '.75rem' }}>기록을 왼쪽으로 밀거나 길게 누르면 고치거나 지울 수 있어요<span className="sr-only">. 키보드는 Enter로 고쳐요</span></p>
         </>
       ) : (
         <div className="pad" style={{ marginTop: '1.5rem' }}>
@@ -205,14 +208,14 @@ function SwipeRow({ row, who, open, setOpen, onEdit, onDelete }: {
       <button ref={rec} className={'rec' + (row.live ? ' live' : '')}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
         onContextMenu={(e) => e.preventDefault()} onClick={click}
-        aria-label={`${row.time} ${row.label}${row.detail ? ', ' + row.detail : ''}, ${who} 기록. Enter로 수정, 왼쪽으로 밀면 수정·삭제`}>
+        aria-describedby="swipe-hint">
         <span className="rec-badge" aria-hidden="true" style={{ background: `var(--k-${row.rec.kind})`, color: `var(--k-${row.rec.kind}-i)` }}><KindIcon kind={row.rec.kind} size={18} /></span>
-        <span className="rec-time num">{row.time}</span>
+        <span className="rec-time num">{row.time}<span className="sr-only"> </span></span>
         <span style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
           <span style={{ fontSize: '.9375rem', fontWeight: row.live ? 700 : 400 }}>{row.label}</span>
           {row.detail && <span className="tiny" style={{ color: row.live ? `var(--k-sleep-i)` : 'var(--sub)' }}>{row.detail}</span>}
         </span>
-        <span className="tiny sub" style={{ flex: 'none' }}>{who}</span>
+        <span className="tiny sub" style={{ flex: 'none' }}><span className="sr-only">, </span>{who}</span>
       </button>
     </li>
   );

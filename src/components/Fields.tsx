@@ -74,3 +74,20 @@ export function TempFields({ text, setText, site, setSite }: { text: string; set
     </>
   );
 }
+
+const G_PRESETS = [50, 80, 100, 120, 150] as const;
+
+/** 이유식·유아식 먹은 양(g) */
+export function GramFields({ amount, setAmount }: { amount: number; setAmount: (n: number) => void }) {
+  return (
+    <div className="field">
+      <span className="label" id="g-label">먹은 양</span>
+      <div className="stepper" role="group" aria-labelledby="g-label">
+        <button type="button" className="step-btn" aria-label="10g 줄이기" onClick={() => setAmount(Math.max(0, amount - 10))}>−</button>
+        <span className="big num" aria-live="polite">{amount}<small>g</small></span>
+        <button type="button" className="step-btn" aria-label="10g 늘리기" onClick={() => setAmount(Math.min(2000, amount + 10))}>+</button>
+      </div>
+      <ChipRow label="자주 먹는 양" options={G_PRESETS} value={amount as typeof G_PRESETS[number]} onChange={setAmount} render={(v) => `${v}g`} />
+    </div>
+  );
+}

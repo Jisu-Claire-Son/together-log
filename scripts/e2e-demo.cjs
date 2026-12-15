@@ -12,12 +12,21 @@ const errors = [];
   p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const shot = (n) => p.screenshot({ path: OUT + n + '.png' });
   const step = (s) => console.log('✓', s);
+  const AXE = require.resolve('axe-core/axe.min.js');
+  const axeFails = [];
+  globalThis.axe = async (pg, name) => {
+    await pg.addScriptTag({ path: AXE });
+    const r = await pg.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }));
+    for (const v of r.violations) axeFails.push(`[${name}] ${v.id} (${v.impact}): ${v.help} → ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`);
+    console.log(`  axe ${name}: 위반 ${r.violations.length}, 확인 필요 ${r.incomplete.length} ${r.incomplete.map((v) => v.id + ":" + v.nodes.map((n) => n.target.join(" ")).slice(0, 2).join(",")).join(" ; ")}`);
+  };
 
   await p.goto(URL);
   await p.getByRole('button', { name: '체험 모드로 시작하기' }).click();
   await p.getByText('이메일 주소를 확인해 주세요').waitFor();
   step('email validation');
   await shot('01-start-error');
+  await axe(p, '시작');
   await p.getByLabel('이메일').fill('mom@example.com');
   await p.getByRole('button', { name: '체험 모드로 시작하기' }).click();
 
@@ -25,8 +34,18 @@ const errors = [];
   const create = p.getByRole('button', { name: '가족 만들기' });
   if (!(await create.isDisabled())) throw new Error('create should be disabled when name empty');
   await p.getByLabel('아기 이름').fill('하율');
-  await p.getByLabel('태어난 날').fill('2025-12-11');
+  // 생년월일: 년 → 월 → 일. 2월을 고르면 28일까지만
+  if (!(await p.getByLabel('일', { exact: true }).isDisabled())) throw new Error('day should wait for year/month');
+  await p.getByLabel('년', { exact: true }).selectOption('2025');
+  await p.getByLabel('월', { exact: true }).selectOption('2');
+  const febDays = await p.getByLabel('일', { exact: true }).locator('option').count();
+  if (febDays !== 29) throw new Error('feb 2025 should have 28 days, got ' + (febDays - 1));
+  await p.getByLabel('월', { exact: true }).selectOption('12');
+  await p.getByLabel('일', { exact: true }).selectOption('11');
+  await p.getByText(/생후 12개월/).waitFor();
+  step('birth picker y/m/d');
   await shot('02-setup');
+  await axe(p, '가족 만들기');
   await create.click();
   await p.getByText('함께 기록할 사람을 초대해요').waitFor();
   await p.getByText(/\?join=/).waitFor();
@@ -37,6 +56,7 @@ const errors = [];
 
   await p.getByRole('heading', { name: '하율' }).waitFor();
   await shot('04-home-empty');
+  await axe(p, '홈(빈)');
   step('home empty');
 
   // 원탭 분유 → 되돌리기 알림
@@ -50,6 +70,7 @@ const errors = [];
   await p.getByRole('button', { name: '10ml 늘리기' }).click();
   await p.getByRole('button', { name: '20ml' }).click();
   await shot('06-feed-sheet');
+  await axe(p, '분유 시트');
   await p.getByRole('button', { name: '170ml로 저장' }).click();
   await p.getByText('분유 170ml', { exact: true }).waitFor();
   step('change amount 170');
@@ -82,19 +103,40 @@ const errors = [];
   for (const k of ['3', '8', '5']) await p.getByRole('button', { name: k, exact: true }).click();
   await p.getByText('38.0℃ 이상이에요').waitFor();
   await shot('08-temp-sheet');
+  await axe(p, '체온 시트');
   await p.getByRole('button', { name: '체온 저장' }).click();
   await p.getByText('체온 38.5℃ 기록했어요').waitFor();
   step('temp 38.5');
 
-  // 길게 누르기: 이유식 → 시트(저장 안 됨)
-  const food = p.getByRole('button', { name: /^이유식/ });
-  const box = await food.boundingBox();
+  // 이유식: 탭 → 양·재료 시트, 재료 직접 추가
+  await p.getByRole('button', { name: /^이유식/ }).click();
+  await p.getByRole('dialog').waitFor();
+  await p.getByRole('button', { name: '80g', exact: true }).click();
+  await p.getByRole('button', { name: '소고기', exact: true }).click();
+  await p.getByRole('button', { name: '당근', exact: true }).click();
+  await p.getByLabel('재료 직접 추가').fill('연근');
+  await p.getByRole('button', { name: '추가', exact: true }).click();
+  await p.getByRole('button', { name: '연근', exact: true, pressed: true }).waitFor();
+  await p.getByLabel(/메뉴·메모/).fill('소고기죽');
+  await shot('08b-food-sheet');
+  await axe(p, '이유식 시트');
+  await p.getByRole('button', { name: '80g 저장' }).click();
+  await p.getByText('이유식 80g · 소고기, 당근, 연근 기록했어요').waitFor();
+  step('food 80g + ingredients + custom');
+  // 다시 열면 지난번 양·재료가 골라져 있다
+  await p.getByRole('button', { name: /^이유식/ }).click();
+  await p.getByRole('button', { name: '소고기', exact: true, pressed: true }).waitFor();
+  await p.getByRole('button', { name: '닫기' }).click();
+  // 유아식(길게 누르기)
+  const meal = p.getByRole('button', { name: /^유아식/ });
+  const box = await meal.boundingBox();
   await p.mouse.move(box.x + 20, box.y + 20); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
   await p.getByRole('dialog').waitFor();
-  await p.getByLabel(/무엇을 먹었나요/).fill('소고기죽');
-  await p.getByRole('button', { name: '저장' }).click();
-  await p.getByText('이유식 · 소고기죽').first().waitFor();
-  step('long-press food sheet');
+  await p.getByRole('button', { name: '달걀', exact: true }).click();
+  await p.getByRole('button', { name: '120g 저장' }).click();
+  await p.getByText('유아식 120g · 달걀 기록했어요').waitFor();
+  step('meal 120g');
+  await shot('08c-home-tiles');
 
   // 두 번째 탭: 다른 가족(아빠)로 초대 수락 → 실시간 반영
   const code = link.split('join=')[1];
@@ -122,6 +164,7 @@ const errors = [];
   await p.getByRole('heading', { name: /오늘 · / }).waitFor();
   await p.waitForTimeout(300);
   await shot('10-timeline');
+  await axe(p, '타임라인');
   step('timeline');
   // 가볍게 누르면 아무 일 없음
   const row = p.getByRole('button', { name: /분유 170ml/ });
@@ -133,6 +176,7 @@ const errors = [];
   await p.mouse.move(rb.x + 30, rb.y + 10); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
   await p.getByText('분유 기록 고치기').waitFor();
   await shot('11-edit');
+  await axe(p, '편집 시트');
   await p.getByRole('button', { name: '지우기' }).click();
   await p.getByText(/분유 170ml 기록을 지울까요/).waitFor();
   await shot('12-edit-confirm');
@@ -142,7 +186,7 @@ const errors = [];
   await p.getByRole('button', { name: /분유 170ml/ }).waitFor();
   step('long-press edit, delete, undo');
   // 왼쪽 스와이프 → 수정/삭제
-  const sw = p.getByRole('button', { name: /이유식 · 소고기죽/ });
+  const sw = p.getByRole('button', { name: /이유식 80g/ });
   const sb = await sw.boundingBox();
   await p.mouse.move(sb.x + sb.width - 30, sb.y + sb.height / 2); await p.mouse.down();
   for (let i = 1; i <= 8; i++) await p.mouse.move(sb.x + sb.width - 30 - i * 20, sb.y + sb.height / 2);
@@ -150,11 +194,11 @@ const errors = [];
   await p.waitForTimeout(300);
   await shot('10b-swipe');
   await p.getByRole('button', { name: '삭제', exact: true }).click();
-  await p.getByText(/이유식 · 소고기죽 기록을 지울까요/).waitFor();
+  await p.getByText(/이유식 80g · 소고기, 당근, 연근 기록을 지울까요/).waitFor();
   await p.getByRole('alertdialog').getByRole('button', { name: '지우기' }).click();
   await p.getByText(/기록을 지웠어요/).waitFor();
   await p.getByRole('button', { name: '되돌리기' }).click();
-  await p.getByRole('button', { name: /이유식 · 소고기죽/ }).waitFor();
+  await p.getByRole('button', { name: /이유식 80g/ }).waitFor();
   step('swipe delete + undo');
   // 필터
   await p.getByRole('button', { name: '체온', exact: true }).click();
@@ -165,10 +209,40 @@ const errors = [];
   await p.getByText('이 날은 기록이 없어요').waitFor();
   step('filter + empty day');
 
+  // 레시피
+  await p.goto(URL + '#/recipes');
+  await p.getByRole('heading', { name: '레시피', level: 1 }).waitFor();
+  await shot('12b-recipes');
+  await axe(p, '레시피');
+  await p.getByRole('button', { name: '당근', exact: true }).click();
+  await p.getByRole('button', { name: '소고기', exact: true }).click();
+  await p.getByText(/고른 재료가 들어간 레시피 \d+개/).waitFor();
+  const first = await p.locator('.recipe-name').first().textContent();
+  if (!/소고기/.test(first) || !/당근/.test(first)) throw new Error('top recipe should use both: ' + first);
+  await shot('12c-recipes-picked');
+  await p.getByLabel('레시피 검색').fill('달걀');
+  await p.getByText(/레시피 \d+개/).waitFor();
+  await p.getByLabel('레시피 검색').fill('');
+  await p.getByRole('button', { name: '유아식', exact: true }).click();
+  await p.getByRole('button', { name: /^소고기무국/ }).click();
+  await p.getByRole('dialog').waitFor();
+  await shot('12d-recipe-sheet');
+  await axe(p, '레시피 시트');
+  await p.getByRole('button', { name: '이 메뉴로 기록' }).click();
+  await p.getByRole('button', { name: /g 저장$/ }).click();
+  await p.getByText(/유아식 120g · 소고기, 무 기록했어요/).waitFor();
+  step('recipes: quick ingredients, search, record from recipe');
+
   // 가족 설정
   await p.goto(URL + '#/family');
   await p.getByRole('heading', { name: '하율이네 가족' }).waitFor();
   await shot('13-family');
+  await axe(p, '가족');
+  await p.getByRole('button', { name: /우리 집 재료/ }).click();
+  await p.getByRole('button', { name: '연근 빼기' }).click();
+  await p.getByText('아직 추가한 재료가 없어요', { exact: false }).waitFor();
+  await p.getByRole('button', { name: '닫기' }).click();
+  step('custom ingredient removed');
   await p.getByRole('button', { name: /분유 기본량/ }).click();
   await p.getByRole('button', { name: '10ml 늘리기' }).click();
   await p.getByRole('button', { name: '저장' }).click();
@@ -186,6 +260,15 @@ const errors = [];
   await p.goto(URL + '#/');
   await p.waitForTimeout(300);
   await shot('14-home-now');
+  await axe(p, '홈(밤)');
+  await p.getByRole('button', { name: /^이유식/ }).click();
+  await axe(p, '이유식 시트(밤)');
+  await shot('14b-night-food');
+  await p.getByRole('button', { name: '닫기' }).click();
+  await p.goto(URL + '#/recipes');
+  await axe(p, '레시피(밤)');
+  await shot('14c-night-recipes');
+  await p.goto(URL + '#/');
 
   // 오프라인
   await ctx.setOffline(true);
@@ -196,6 +279,7 @@ const errors = [];
   await p.getByText(/보내지 않은 기록/).waitFor({ state: 'detached', timeout: 5000 });
   step('offline queue + flush');
 
+  console.log(axeFails.length ? 'AXE:\n' + axeFails.join('\n') : 'axe: 위반 없음');
   console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
   await browser.close();
 })().catch(async (e) => { console.error('FAIL', e.message); try { const pg = (await (globalThis.__ctx).pages())[0]; await pg.screenshot({ path: OUT + 'fail.png' }); } catch (x) { console.log(x.message) } console.log(errors.join('\n')); process.exit(1); });

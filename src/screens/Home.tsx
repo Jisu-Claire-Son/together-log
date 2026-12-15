@@ -2,14 +2,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getStore, useStore } from '../lib/store';
 import type { Kind, Rec } from '../lib/types';
-import { DIAPER_LABEL, ago, babyAge, clock, dateLabel, hhmm, recLabel, sameDay, toastText } from '../lib/format';
+import { DIAPER_LABEL, KIND_LABEL, ago, babyAge, clock, dateLabel, hhmm, recLabel, sameDay, toastText } from '../lib/format';
 import { josa } from '../lib/josa';
 import { useLongPress } from '../lib/longPress';
 import { KindIcon } from '../components/Icons';
 import { RecordSheet } from '../components/RecordSheet';
 import { useTheme, useToast } from '../App';
 
-const KINDS: Kind[] = ['feed', 'food', 'sleep', 'diaper', 'med', 'temp'];
+// 수면은 넓은 타일로 맨 위, 나머지는 두 줄씩
+const KINDS: Kind[] = ['sleep', 'feed', 'food', 'meal', 'diaper', 'med', 'temp'];
 
 export function Home() {
   const store = getStore();
@@ -61,7 +62,7 @@ export function Home() {
   const tap = (k: Kind) => {
     switch (k) {
       case 'feed': return saved(store.add('feed', { amount_ml: family.feed_default_ml }), true);
-      case 'food': return saved(store.add('food'), true);
+      case 'food': case 'meal': return setSheet({ kind: k }); // 재료를 골라야 해서 시트로
       case 'diaper': return saved(store.add('diaper', { diaper: 'pee' }), true);
       case 'med':
         if (!family.med_default) return setSheet({ kind: 'med' });
@@ -75,12 +76,9 @@ export function Home() {
     if (k === 'sleep') return running ? '누르면 깬 시간 기록' : '누르면 수면 시작';
     if (k === 'med' && !family.med_default) return '약 이름을 처음 한 번 입력';
     if (k === 'med') return `${family.med_default} · 오늘 ${todayOf('med').length}회`;
-    if (k === 'food') {
-      const t = todayOf('food');
-      if (t.length) return `오늘 ${t.length}회 · ${hhmm(t[0].at)}`;
-    }
     const r = last(k);
-    if (!r) return '아직 기록 없음';
+    if (!r) return k === 'food' || k === 'meal' ? '누르면 양·재료 기록' : '아직 기록 없음';
+    if (k === 'food' || k === 'meal') return `${r.amount_g != null ? r.amount_g + 'g · ' : ''}${ago(r.at, now)}${r.ingredients?.length ? ' · ' + r.ingredients.join(', ') : ''}`;
     if (k === 'feed') return `${r.amount_ml}ml · ${ago(r.at, now)}`;
     if (k === 'diaper') return `${DIAPER_LABEL[r.diaper ?? 'pee']} · ${ago(r.at, now)}`;
     if (k === 'temp') return `${r.temp_c?.toFixed(1)}℃ · ${ago(r.at, now)}`;
@@ -131,12 +129,12 @@ export function Home() {
       )}
 
       <div className="tiles">
-        {KINDS.map((k) => { const t = sub(k); return <Tile key={k} kind={k} on={k === 'sleep' && !!running} sub={t} faded={t === '아직 기록 없음'} onTap={() => tap(k)} onLong={() => setSheet({ kind: k })} />; })}
+        {KINDS.map((k) => { const t = sub(k); return <Tile key={k} kind={k} on={k === 'sleep' && !!running} sub={t} faded={t === '아직 기록 없음' || t === '누르면 양·재료 기록'} onTap={() => tap(k)} wide={k === 'sleep'} onLong={() => setSheet({ kind: k })} />; })}
       </div>
-      <p id="tile-hint" className="pad small sub" style={{ marginTop: '.625rem' }}>한 번 누르면 바로 기록돼요. 길게 누르면 양과 시간을 바꿔요.</p>
+      <p id="tile-hint" className="pad small sub" style={{ marginTop: '.625rem' }}>한 번 누르면 바로 기록돼요. 이유식·유아식·체온은 양을 고르는 창이 열려요. 길게 누르면 양과 시간을 바꿔요.</p>
 
       <div className="pad" style={{ marginTop: '.875rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <h2 style={{ fontSize: '.9375rem', fontWeight: 700 }}>최근 기록</h2>
+        <h2 style={{ fontSize: '1.0625rem' }}>최근 기록</h2>
         <a className="link" href="#/timeline">오늘 전체 보기</a>
       </div>
       {recent.length > 0 ? (
@@ -158,11 +156,11 @@ export function Home() {
   );
 }
 
-function Tile({ kind, on, sub, faded, onTap, onLong }: { kind: Kind; on: boolean; sub: string; faded: boolean; onTap: () => void; onLong: () => void }) {
+function Tile({ kind, on, sub, faded, wide, onTap, onLong }: { kind: Kind; on: boolean; sub: string; faded: boolean; wide?: boolean; onTap: () => void; onLong: () => void }) {
   const lp = useLongPress(onLong, onTap);
-  const label = kind === 'sleep' && on ? '자는 중' : { feed: '분유', food: '이유식', sleep: '수면', diaper: '기저귀', med: '약', temp: '체온' }[kind];
+  const label = kind === 'sleep' && on ? '자는 중' : KIND_LABEL[kind];
   return (
-    <button className={`tile k-${kind}` + (on ? ' on' : '')} {...lp} aria-describedby="tile-hint">
+    <button className={`tile k-${kind}` + (on ? ' on' : '') + (wide ? ' wide' : '')} {...lp} aria-describedby="tile-hint">
       <span className="tile-name"><span className="badge"><KindIcon kind={kind} size={22} /></span>{label}</span>
       <span className={'tile-sub' + (faded ? ' none' : '')}>{sub}</span>
     </button>

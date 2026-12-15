@@ -8,8 +8,10 @@ import { Setup } from './screens/Setup';
 import { Home } from './screens/Home';
 import { Timeline } from './screens/Timeline';
 import { Family } from './screens/Family';
+import { Recipes } from './screens/Recipes';
 
-export type Route = 'home' | 'timeline' | 'family';
+export type Route = 'home' | 'timeline' | 'recipes' | 'family';
+const TITLES: Record<Route, string> = { home: '홈', timeline: '타임라인', recipes: '레시피', family: '가족' };
 
 const NIGHT_KEY = 'hk-night-auto';
 export const nightAuto = () => localStorage.getItem(NIGHT_KEY) !== 'off';
@@ -23,7 +25,7 @@ export const useTheme = () => useContext(ThemeCtx);
 
 function parseHash(): { route: Route; arg: string } {
   const [, r = '', arg = ''] = location.hash.split('/');
-  return { route: r === 'timeline' || r === 'family' ? r : 'home', arg };
+  return { route: r === 'timeline' || r === 'family' || r === 'recipes' ? r : 'home', arg };
 }
 
 let toastSeq = 0;
@@ -47,8 +49,15 @@ export function App() {
   const night = auto && isNightMode(now);
   useEffect(() => {
     document.documentElement.dataset.theme = night ? 'night' : 'day';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0F0F0E' : '#F6F4EF');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', night ? '#0F0F0E' : '#FFF7F9');
   }, [night]);
+
+  // 화면마다 제목을 바꿔 스크린 리더와 탭 목록에서 어느 화면인지 알 수 있게
+  useEffect(() => {
+    const t = phase === 'signedOut' ? '시작' : onboarding ? '가족 만들기' : TITLES[hash.route];
+    document.title = `${t} · 함께 기록`;
+    window.scrollTo(0, 0);
+  }, [hash.route, phase, onboarding]);
 
   const show = useCallback<ShowToast>((t) => setToast({ ...t, id: ++toastSeq }), []);
   const done = useCallback(() => setToast(null), []);
@@ -68,6 +77,7 @@ export function App() {
       <>
         {hash.route === 'home' && <Home />}
         {hash.route === 'timeline' && <Timeline />}
+        {hash.route === 'recipes' && <Recipes />}
         {hash.route === 'family' && <Family arg={hash.arg} />}
         <TabBar route={hash.route} />
       </>
