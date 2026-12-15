@@ -7,6 +7,8 @@ import { josa } from '../lib/josa';
 import { useLongPress } from '../lib/longPress';
 import { KindIcon } from '../components/Icons';
 import { RecordSheet } from '../components/RecordSheet';
+import { EditSheet } from '../components/EditSheet';
+import { SwipeRow } from '../components/SwipeRow';
 import { useTheme, useToast } from '../App';
 
 // 수면은 넓은 타일로 맨 위, 나머지는 두 줄씩
@@ -18,7 +20,6 @@ export function Home() {
   const { night } = useTheme();
   const family = useStore((s) => s.family)!;
   const records = useStore((s) => s.records);
-  const members = useStore((s) => s.members);
   const session = useStore((s) => s.session)!;
   const online = useStore((s) => s.online);
   const live = useStore((s) => s.live);
@@ -26,6 +27,8 @@ export function Home() {
   const pending = useStore((s) => s.pending);
   const [now, setNow] = useState(() => new Date());
   const [sheet, setSheet] = useState<{ kind: Kind; rec?: Rec } | null>(null);
+  const [editing, setEditing] = useState<{ rec: Rec; del?: boolean } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 1000);
@@ -37,7 +40,6 @@ export function Home() {
   const todayOf = (k: Kind) => list.filter((r) => r.kind === k && sameDay(new Date(r.at), now));
   const running = list.find((r) => r.kind === 'sleep' && !r.end_at) ?? null;
   const name = (id: string) => store.memberName(id);
-  const color = (id: string) => members.find((m) => m.user_id === id)?.color ?? '#5E5A53';
 
   const saved = (r: Rec, isNew: boolean) => {
     if (!isNew) { toast({ text: toastText(r) }); return; }
@@ -47,6 +49,8 @@ export function Home() {
       undo: () => store.remove(r.id)
     });
   };
+
+  const deleted = (r: Rec) => toast({ text: `${hhmm(r.at)} ${recLabel(r, family)} 기록을 지웠어요`, ms: 10000, undo: () => store.restore(r.id) });
 
   const toggleSleep = () => {
     const cur = store.running();
@@ -138,19 +142,27 @@ export function Home() {
         <a className="link" href="#/timeline">오늘 전체 보기</a>
       </div>
       {recent.length > 0 ? (
-        <div className="pad">
-          {recent.map((r) => (
-            <div key={r.id} className="row">
-              <span className="avatar" aria-hidden="true" style={{ background: color(r.created_by) }}>{name(r.created_by).slice(0, 1)}</span>
-              <span style={{ flex: 1, fontSize: '.9375rem' }}>{recLabel(r, family)}</span>
-              <span className="small sub num">{hhmm(r.end_at ?? r.at)} · {name(r.created_by)}</span>
-            </div>
-          ))}
-        </div>
+        <>
+          <ol className="pad" style={{ listStyle: 'none', margin: 0, display: 'flex', flexDirection: 'column' }}>
+            {recent.map((r) => {
+              const runningSleep = r.kind === 'sleep' && !r.end_at;
+              const fixed = r.updated_by !== r.created_by ? `${josa(name(r.updated_by), '이', '가')} 고침` : '';
+              return (
+                <SwipeRow key={r.id} rec={r} time={hhmm(r.end_at ?? r.at)} live={runningSleep}
+                  label={runningSleep ? '수면 중' : recLabel(r, family)} detail={fixed}
+                  who={name(r.created_by)} hintId="home-swipe-hint"
+                  open={openId === r.id} setOpen={(v) => setOpenId(v ? r.id : null)}
+                  onEdit={() => setEditing({ rec: r })} onDelete={() => setEditing({ rec: r, del: true })} />
+              );
+            })}
+          </ol>
+          <p id="home-swipe-hint" className="tiny sub" style={{ textAlign: 'center', marginTop: '.5rem' }}>왼쪽으로 밀거나 길게 누르면 고치거나 지울 수 있어요<span className="sr-only">. 키보드는 Enter로 고쳐요</span></p>
+        </>
       ) : (
         <p className="empty" style={{ margin: '.25rem 1.25rem 0' }}>아직 기록이 없어요. 위 타일을 한 번 누르면 첫 기록이 남고, 가족 모두에게 바로 보여요.</p>
       )}
 
+      {editing && <EditSheet rec={store.getState().records[editing.rec.id] ?? editing.rec} startConfirm={editing.del} onClose={() => setEditing(null)} onDeleted={deleted} />}
       {sheet && <RecordSheet kind={sheet.kind} rec={sheet.rec} onClose={() => setSheet(null)} onSaved={saved} />}
     </main>
   );

@@ -1,5 +1,5 @@
 const { chromium } = require('playwright');
-const OUT = require('os').tmpdir() + '/hk-shots-';
+const OUT = (process.env.SHOTS || require('os').tmpdir() + '/hk-shots-');
 const URL = 'http://localhost:4173/';
 const errors = [];
 (async () => {
@@ -7,6 +7,29 @@ const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: false, locale: 'ko-KR', timezoneId: 'Asia/Seoul' }); globalThis.__ctx = ctx;
   // 낮 화면으로 고정해 시안과 비교(밤 모드 자동 끄기)
   await ctx.addInitScript(() => { if (!localStorage.getItem('hk-night-auto')) localStorage.setItem('hk-night-auto', 'off'); });
+  // 아티팩트의 "Claude에게 묻기"(sample)를 흉내: 웹 레시피 검색 시험용
+  await ctx.addInitScript(() => {
+    window.__sampleCalls = 0;
+    const answer = {
+      recipes: [
+        { name: '토마토소고기죽', type: 'food', stage: '중기', minMonth: 7, ingredients: ['쌀', '소고기', '토마토'], extra: '육수 7배', serving: '70–100g', minutes: 30,
+          steps: ['토마토 껍질에 칼집을 내 데친 뒤 껍질과 씨를 빼요.', '소고기를 삶아 다져요.', '불린 쌀에 육수를 붓고 모두 넣어 끓여요.'], tip: '토마토는 익혀서 줘요.',
+          sources: [{ title: '토마토 이유식 만들기', url: 'https://example.org/tomato-porridge' }, { title: '나쁜 주소', url: 'javascript:alert(1)' }] },
+        { name: '토마토달걀볶음', type: 'meal', stage: '유아식', minMonth: 12, ingredients: ['토마토', '달걀'], serving: '80g', minutes: 10,
+          steps: ['토마토를 작게 썰어요.', '달걀을 스크램블해요.', '토마토를 넣고 살짝 볶아요.'], sources: [{ title: '유아식 반찬', url: 'https://example.com/tomato-egg' }] },
+        { name: '꿀토마토주스', type: 'food', stage: '중기', minMonth: 7, ingredients: ['토마토', '꿀'], steps: ['갈아요.'] },
+        { name: '<img src=x onerror=alert(1)>', type: 'food', stage: '후기', minMonth: 9, ingredients: ['토마토'], steps: ['이름이 글자로만 보여야 해요.'] }
+      ]
+    };
+    const sample = async (input, opts) => {
+      window.__sampleCalls++;
+      await new Promise((r) => setTimeout(r, 400));
+      if (opts && opts.signal && opts.signal.aborted) throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      return { text: '찾은 레시피예요.\n```json\n' + JSON.stringify(answer) + '\n```', sources: [{ title: '전체 출처', url: 'https://example.net/' }] };
+    };
+    sample.limits = async () => ({ webSearch: true });
+    window.claude = { use: async (n) => (n === 'sample' ? sample : null) };
+  });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
@@ -209,6 +232,41 @@ const errors = [];
   await p.getByText('이 날은 기록이 없어요').waitFor();
   step('filter + empty day');
 
+  // 홈 최근 기록도 왼쪽 밀기로 수정·삭제
+  await p.goto(URL + '#/');
+  await p.getByRole('heading', { name: '최근 기록' }).waitFor();
+  const hr = p.locator('.swipe .rec').first();
+  const hrLabel = (await hr.textContent()) || '';
+  const hb = await hr.boundingBox();
+  await p.mouse.move(hb.x + hb.width - 30, hb.y + hb.height / 2); await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(hb.x + hb.width - 30 - i * 20, hb.y + hb.height / 2);
+  await p.mouse.up();
+  await p.waitForTimeout(300);
+  await shot('09b-home-swipe');
+  await axe(p, '홈 최근 기록 밀기');
+  await p.getByRole('button', { name: '수정', exact: true }).click();
+  await p.getByText(/기록 고치기/).waitFor();
+  await p.keyboard.press('Escape');
+  await p.getByRole('dialog').waitFor({ state: 'detached' });
+  await hr.boundingBox().then(async (b) => {
+    await p.mouse.move(b.x + b.width - 30, b.y + b.height / 2); await p.mouse.down();
+    for (let i = 1; i <= 8; i++) await p.mouse.move(b.x + b.width - 30 - i * 20, b.y + b.height / 2);
+    await p.mouse.up();
+  });
+  await p.waitForTimeout(300);
+  await p.getByRole('button', { name: '삭제', exact: true }).click();
+  await p.getByRole('alertdialog').getByRole('button', { name: '지우기' }).click();
+  await p.getByText(/기록을 지웠어요/).waitFor();
+  await p.getByRole('button', { name: '되돌리기' }).click();
+  await p.waitForTimeout(300);
+  { const after = (await p.locator('.swipe .rec').first().textContent()) || ''; if (!after.startsWith(hrLabel.split(',')[0])) { await shot('dbg-home'); throw new Error('home undo did not restore: ' + hrLabel + ' → ' + after); } }
+  // 키보드: Enter로 편집
+  await p.locator('.swipe .rec').first().focus();
+  await p.keyboard.press('Enter');
+  await p.getByText(/기록 고치기/).waitFor();
+  await p.keyboard.press('Escape');
+  step('home recent: swipe edit, swipe delete + undo, keyboard edit');
+
   // 레시피
   await p.goto(URL + '#/recipes');
   await p.getByRole('heading', { name: '레시피', level: 1 }).waitFor();
@@ -232,6 +290,48 @@ const errors = [];
   await p.getByRole('button', { name: /g 저장$/ }).click();
   await p.getByText(/유아식 120g · 소고기, 무 기록했어요/).waitFor();
   step('recipes: quick ingredients, search, record from recipe');
+
+  // 기본 레시피에 없는 재료 → 웹에서 찾기
+  await p.getByRole('button', { name: '전체', exact: true }).click();
+  await p.getByLabel('레시피 검색').fill('토마토');
+  await p.getByText(/기본 레시피에는 "토마토"가 없어요/).waitFor();
+  await p.getByLabel('레시피 검색').press('Enter');
+  await p.getByText(/레시피를 웹에서 찾고 있어요/).waitFor();
+  await shot('12e-web-loading');
+  await p.getByRole('button', { name: /^토마토소고기죽/ }).waitFor();
+  await p.getByText('웹 레시피 3개').waitFor();
+  if (await p.getByText('꿀토마토주스').count()) throw new Error('honey recipe should be filtered');
+  if (!(await p.getByText('<img src=x onerror=alert(1)>').count())) throw new Error('html name should be plain text');
+  await p.waitForTimeout(500);
+  await shot('12f-web-results');
+  await axe(p, '웹 레시피');
+  await p.getByRole('button', { name: /^토마토소고기죽/ }).click();
+  await p.getByRole('dialog').getByRole('heading', { name: '출처' }).waitFor();
+  const links = await p.getByRole('dialog').locator('.sources a').evaluateAll((as) => as.map((a) => a.getAttribute('href')));
+  if (links.length !== 1 || links[0] !== 'https://example.org/tomato-porridge') throw new Error('sources: ' + links);
+  await p.waitForTimeout(400);
+  await shot('12g-web-sheet');
+  await axe(p, '웹 레시피 시트');
+  await p.getByRole('button', { name: '이 메뉴로 기록' }).click();
+  await p.getByRole('button', { name: /g 저장$/ }).click();
+  await p.getByText(/이유식 \d+g · 쌀, 소고기, 토마토 기록했어요/).waitFor();
+  // 같은 검색어는 다시 묻지 않는다(캐시)
+  const calls = await p.evaluate(() => window.__sampleCalls);
+  await p.getByLabel('레시피 검색').fill('');
+  await p.getByLabel('레시피 검색').fill('토마토');
+  await p.getByRole('button', { name: /^토마토소고기죽/ }).waitFor({ timeout: 5000 }).catch(async (e) => {
+    await shot('dbg-cache');
+    console.log('DBG', await p.locator('.web-sec').innerText().catch(() => 'no web-sec'), await p.evaluate(() => [window.__sampleCalls, location.hash, Object.keys(JSON.parse(localStorage.getItem('hk-webrecipes') || '{}'))]));
+    throw e;
+  });
+  if ((await p.evaluate(() => window.__sampleCalls)) !== calls) throw new Error('cache miss');
+  // 한 번 쓴 뒤로는 입력을 멈추면 자동으로 찾는다
+  await p.getByLabel('레시피 검색').fill('키위');
+  await p.getByText(/"키위" 레시피를 웹에서 찾고 있어요/).waitFor({ timeout: 4000 });
+  await p.getByRole('button', { name: '그만 찾기' }).click();
+  await p.getByRole('button', { name: /웹에서 "키위" 레시피 찾기/ }).waitFor();
+  await p.getByLabel('레시피 검색').fill('');
+  step('web recipes: search, honey filtered, sources, record, cache, auto, cancel');
 
   // 가족 설정
   await p.goto(URL + '#/family');

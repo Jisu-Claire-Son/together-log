@@ -181,4 +181,17 @@ export class SupabaseBackend implements Backend {
       });
     return () => { this.sb.removeChannel(ch); };
   }
+
+  /** Edge Function `recipe-search`(Claude + 웹 검색). 함수가 아직 없으면 404 */
+  async searchRecipes(query: string, months: number | null, signal?: AbortSignal) {
+    const { data, error } = await this.sb.functions.invoke('recipe-search', { body: { query, months }, signal });
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status;
+      if (status === 404) throw new Error('not-deployed');
+      if (status === 429) throw new Error('rate-limited');
+      throw new Error('search-failed');
+    }
+    const d = data as { recipes?: unknown; searched?: boolean };
+    return { data: d, searched: d?.searched !== false };
+  }
 }

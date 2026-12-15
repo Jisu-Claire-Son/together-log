@@ -104,4 +104,7 @@ export interface Backend {
   upsertRecord(r: Rec): Promise<Rec>;
 
   subscribe(familyId: string, me: Session, h: Handlers): () => void;
+
+  /** 웹에서 레시피 찾기(서버 함수). 없으면 이 백엔드는 웹 검색을 못 한다. 답은 모델이 준 JSON 그대로 */
+  searchRecipes?(query: string, months: number | null, signal?: AbortSignal): Promise<{ data: unknown; searched: boolean }>;
 }

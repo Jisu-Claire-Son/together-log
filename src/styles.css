@@ -286,3 +286,22 @@ textarea.input { height: auto; padding: .75rem; font-size: 1rem; resize: none; }
 @media (forced-colors: active) {
   .btn, .chip, .chip-sq, .tile, .recipe, .seg button, .filter, .key, .step-btn { border: 1px solid ButtonText; }
 }
+
+/* 웹에서 찾은 레시피 */
+.web-sec { margin-top: 1.25rem; }
+.web-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.web-h { font-size: 1.125rem; color: var(--ink); }
+.web-loading { display: flex; align-items: center; gap: .5rem; color: var(--ink); }
+.web-dots { display: inline-flex; gap: .25rem; }
+.web-dots i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .web-dots i { animation: web-dot 1s ease-in-out infinite; }
+  .web-dots i:nth-child(2) { animation-delay: .15s; }
+  .web-dots i:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes web-dot { 0%, 100% { opacity: .35; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+.btn-web { width: 100%; min-height: 3rem; font-size: 1rem; background: var(--surface); color: var(--accent-text); border: 2px dashed var(--accent); }
+.btn-web svg { flex: none; }
+.recipe .tag.tag-web { background: var(--accent-soft); color: var(--accent-soft-ink); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; line-height: 1.5rem; }
+.sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .25rem; }
+.sources a { color: var(--accent-text); font-size: .875rem; text-decoration: underline; text-underline-offset: .2em; display: inline-flex; min-height: 2.75rem; align-items: center; word-break: break-all; }

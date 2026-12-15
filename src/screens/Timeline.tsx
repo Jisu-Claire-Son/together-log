@@ -1,10 +1,11 @@
 // 3-1 오늘 타임라인: 날짜 이동, 합계, 밤잠 기준, 종류 필터, 길게 눌러 편집
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getStore, useStore } from '../lib/store';
 import type { Kind, Rec } from '../lib/types';
 import { KIND_LABEL, SITE_LABEL, addDays, atTime, dateLabel, duration, hhmm, recLabel, sameDay, startOfDay } from '../lib/format';
 import { josa } from '../lib/josa';
-import { ChevronLeft, ChevronRight, EditIcon, KindIcon, TrashIcon } from '../components/Icons';
+import { ChevronLeft, ChevronRight } from '../components/Icons';
+import { SwipeRow } from '../components/SwipeRow';
 import { EditSheet } from '../components/EditSheet';
 import { useToast } from '../App';
 
@@ -121,7 +122,7 @@ export function Timeline() {
         <>
           <ol className="pad" style={{ listStyle: 'none', margin: '.25rem 0 0', display: 'flex', flexDirection: 'column' }}>
             {shown.map((row) => (
-              <SwipeRow key={row.rec.id} row={row} who={name(row.rec.created_by)}
+              <SwipeRow key={row.rec.id} rec={row.rec} time={row.time} label={row.label} detail={row.detail} live={row.live} who={name(row.rec.created_by)} hintId="swipe-hint"
                 open={openId === row.rec.id} setOpen={(v) => setOpenId(v ? row.rec.id : null)}
                 onEdit={() => setEditing({ rec: row.rec })} onDelete={() => setEditing({ rec: row.rec, del: true })} />
             ))}
@@ -140,83 +141,5 @@ export function Timeline() {
 
       {editing && <EditSheet rec={store.getState().records[editing.rec.id] ?? editing.rec} startConfirm={editing.del} onClose={() => setEditing(null)} onDeleted={deleted} />}
     </main>
-  );
-}
-
-/**
- * 기록 행. 왼쪽으로 밀면 수정·삭제가 나온다. 가볍게 누르면 아무 일도 없고(열려 있으면 닫힘),
- * 길게 누르기(0.5초)나 키보드 Enter/Space는 바로 편집을 연다.
- */
-function SwipeRow({ row, who, open, setOpen, onEdit, onDelete }: {
-  row: Row; who: string; open: boolean; setOpen: (v: boolean) => void; onEdit: () => void; onDelete: () => void;
-}) {
-  const wrap = useRef<HTMLLIElement>(null);
-  const rec = useRef<HTMLButtonElement>(null);
-  const acts = useRef<HTMLDivElement>(null);
-  const g = useRef<{ x: number; y: number; mode: 'wait' | 'drag' | 'off'; off: number; long: number | null; fired: boolean } | null>(null);
-  const width = () => acts.current?.offsetWidth ?? 144;
-
-  useEffect(() => { if (rec.current) rec.current.style.transform = open ? `translateX(${-width()}px)` : ''; }, [open]);
-
-  const down = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
-    const st = { x: e.clientX, y: e.clientY, mode: 'wait' as const, off: open ? -width() : 0, long: null as number | null, fired: false };
-    st.long = window.setTimeout(() => { st.fired = true; st.mode = 'off' as never; onEdit(); }, 500);
-    g.current = st;
-  };
-  const move = (e: React.PointerEvent) => {
-    const st = g.current;
-    if (!st || st.mode === 'off') return;
-    const dx = e.clientX - st.x, dy = e.clientY - st.y;
-    if (st.mode === 'wait') {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      if (st.long != null) { window.clearTimeout(st.long); st.long = null; }
-      if (Math.abs(dy) > Math.abs(dx)) { st.mode = 'off'; return; } // 세로 스크롤
-      st.mode = 'drag';
-      rec.current?.setPointerCapture(e.pointerId);
-      wrap.current?.classList.add('dragging');
-    }
-    const x = Math.max(-width() - 24, Math.min(0, st.off + dx));
-    if (rec.current) rec.current.style.transform = `translateX(${x}px)`;
-  };
-  const up = (e: React.PointerEvent) => {
-    const st = g.current;
-    if (!st) return;
-    if (st.long != null) window.clearTimeout(st.long);
-    wrap.current?.classList.remove('dragging');
-    if (st.mode === 'drag') {
-      const x = st.off + (e.clientX - st.x);
-      const next = x < -width() / 2.5;
-      if (rec.current) rec.current.style.transform = next ? `translateX(${-width()}px)` : '';
-      setOpen(next);
-    }
-  };
-  const click = (e: React.MouseEvent) => {
-    const st = g.current;
-    g.current = null;
-    if (e.detail === 0) { onEdit(); return; }       // 키보드
-    if (st && (st.mode === 'drag' || st.fired)) return;
-    if (open) setOpen(false);
-  };
-
-  return (
-    <li ref={wrap} className={'swipe' + (open ? ' open' : '')}>
-      <div ref={acts} className="swipe-actions" aria-hidden={!open}>
-        <button className="swipe-edit" tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); onEdit(); }}><EditIcon />수정</button>
-        <button className="swipe-del" tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); onDelete(); }}><TrashIcon />삭제</button>
-      </div>
-      <button ref={rec} className={'rec' + (row.live ? ' live' : '')}
-        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        onContextMenu={(e) => e.preventDefault()} onClick={click}
-        aria-describedby="swipe-hint">
-        <span className="rec-badge" aria-hidden="true" style={{ background: `var(--k-${row.rec.kind})`, color: `var(--k-${row.rec.kind}-i)` }}><KindIcon kind={row.rec.kind} size={18} /></span>
-        <span className="rec-time num">{row.time}<span className="sr-only"> </span></span>
-        <span style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-          <span style={{ fontSize: '.9375rem', fontWeight: row.live ? 700 : 400 }}>{row.label}</span>
-          {row.detail && <span className="tiny" style={{ color: row.live ? `var(--k-sleep-i)` : 'var(--sub)' }}>{row.detail}</span>}
-        </span>
-        <span className="tiny sub" style={{ flex: 'none' }}><span className="sr-only">, </span>{who}</span>
-      </button>
-    </li>
   );
 }
